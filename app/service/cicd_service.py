@@ -1,6 +1,7 @@
+from app.rag.cicd_analyzer import analyze_incident, extract_error_summary
 from app.rag.generate_embedding import generate_embeddings
-from app.rag.vector_store import add_documents, get_all_documents
-from app.schema.cicd_schema import IncidentItem
+from app.rag.vector_store import add_documents, get_all_documents, retrieve_query_embedding
+from app.schema.cicd_schema import AnalyzeErrorRequest, IncidentItem
 
 CICD_COLLECTION = "cicd_logs"
 
@@ -55,3 +56,35 @@ def get_all_logs() -> list[dict]:
             data["embeddings"],
         )
     ]
+
+
+def analyze_error(req: AnalyzeErrorRequest) -> dict:
+    # 1. Extract relevant info from raw error log using AI
+    extracted_info = extract_error_summary(req.error_log)
+
+    # 2. Embed extracted info and run semantic search in ChromaDB
+    query_vector = generate_embeddings([extracted_info], task_type="RETRIEVAL_QUERY")[0]
+    search_results = retrieve_query_embedding(
+        collection_name=CICD_COLLECTION,
+        query_vector=query_vector,
+        top_k=req.top_k,
+    )
+
+    matched_docs = (search_results.get("documents") or [[]])[0]
+    matched_metas = (search_results.get("metadatas") or [[]])[0]
+
+    # 3. Generate root cause & fix using AI with retrieved context
+    analysis = analyze_incident(
+        error_log=req.error_log,
+        extracted_info=extracted_info,
+        context_docs=matched_docs,
+    )
+
+    return {
+        "extracted_info": extracted_info,
+        "matched_incidents": [
+            {"document": doc, "metadata": meta}
+            for doc, meta in zip(matched_docs, matched_metas)
+        ],
+        "analysis": analysis,
+    }

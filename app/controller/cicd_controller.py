@@ -1,4 +1,4 @@
-from app.schema.cicd_schema import IncidentItem
+from app.schema.cicd_schema import AnalyzeErrorRequest, IncidentItem
 from app.service import cicd_service
 
 
@@ -15,4 +15,12 @@ def get_all_logs():
     return {
         "count": len(logs),
         "data": logs,
+    }
+
+
+def analyze_error(req: AnalyzeErrorRequest):
+    result = cicd_service.analyze_error(req)
+    return {
+        "message": "CI/CD error analyzed successfully",
+        "data": result,
     }

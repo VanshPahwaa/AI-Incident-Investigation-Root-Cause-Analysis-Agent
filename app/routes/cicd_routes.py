@@ -1,7 +1,7 @@
 import fastapi
 
 from app.controller import cicd_controller
-from app.schema.cicd_schema import IncidentItem
+from app.schema.cicd_schema import AnalyzeErrorRequest, IncidentItem
 
 router = fastapi.APIRouter()
 
@@ -14,3 +14,18 @@ def ingest_logs(incidents: list[IncidentItem]):
 @router.get("/logs")
 def get_all_logs():
     return cicd_controller.get_all_logs()
+
+
+@router.post("/analyze")
+def analyze_error(req: AnalyzeErrorRequest):
+    return cicd_controller.analyze_error(req)
+
+
+@router.post("/analyze/raw")
+def analyze_raw_error(
+    error_log: str = fastapi.Body(..., media_type="text/plain"),
+    top_k: int = 3,
+):
+    return cicd_controller.analyze_error(
+        AnalyzeErrorRequest(error_log=error_log, top_k=top_k)
+    )
