@@ -1,0 +1,18 @@
+from app.schema.cicd_schema import IncidentItem
+from app.service import cicd_service
+
+
+def ingest_logs(incidents: list[IncidentItem]):
+    result = cicd_service.ingest_logs(incidents)
+    return {
+        "message": "CI/CD incidents ingested successfully",
+        "data": result,
+    }
+
+
+def get_all_logs():
+    logs = cicd_service.get_all_logs()
+    return {
+        "count": len(logs),
+        "data": logs,
+    }
