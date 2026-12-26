@@ -4,6 +4,7 @@ from requests.sessions import preferred_clock
 import pydantic_core
 import logging
 import fastapi
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app.exceptions import AppError
 from app.routes import cicd_routes, user_routes
@@ -15,6 +16,14 @@ app = fastapi.FastAPI(
     title="My Backend Api",
     description="leaning fast api",
     version="1.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(
