@@ -1,6 +1,6 @@
 import os
-from google import genai
-from app.rag.gemini_client import client
+import requests
+from app.exceptions import AppError
 from app.rag.generate_embedding import generate_embeddings
 from app.rag.github_tools import get_recent_commits, read_repo_file
 from app.rag.vector_store import retrieve_query_embedding
@@ -35,22 +35,112 @@ def search_past_incidents(query: str, top_k: int = 3) -> list[dict]:
     return [{"document": d, "metadata": m} for d, m in zip(docs, metas)]
 
 
+TOOL_MAP = {
+    "search_past_incidents": search_past_incidents,
+    "read_repo_file": read_repo_file,
+    "get_recent_commits": get_recent_commits,
+}
+
+TOOL_DECLARATIONS = [
+    {
+        "functionDeclarations": [
+            {
+                "name": "search_past_incidents",
+                "description": "Search ChromaDB for historical CI/CD incidents matching the query.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "query": {"type": "STRING", "description": "Search query describing the error"},
+                        "top_k": {"type": "INTEGER", "description": "Number of matches to return"},
+                    },
+                    "required": ["query"],
+                },
+            },
+            {
+                "name": "read_repo_file",
+                "description": "Read a file from a GitHub repository by owner, repo, and file path.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "owner": {"type": "STRING", "description": "GitHub username or organization"},
+                        "repo": {"type": "STRING", "description": "GitHub repository name"},
+                        "path": {"type": "STRING", "description": "File path in the repository"},
+                    },
+                    "required": ["owner", "repo", "path"],
+                },
+            },
+            {
+                "name": "get_recent_commits",
+                "description": "Fetch the most recent commits from a GitHub repository.",
+                "parameters": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "owner": {"type": "STRING", "description": "GitHub username or organization"},
+                        "repo": {"type": "STRING", "description": "GitHub repository name"},
+                        "limit": {"type": "INTEGER", "description": "Number of recent commits to fetch"},
+                    },
+                    "required": ["owner", "repo"],
+                },
+            },
+        ]
+    }
+]
+
+
 def run_autonomous_rca(
     error_log: str,
     owner: str | None = None,
     repo: str | None = None,
+    max_steps: int = 8,
 ) -> dict:
-    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-    repo_info = f"GitHub Repo: {owner}/{repo}\n" if owner and repo else ""
-    prompt = f"{repo_info}Investigate this CI/CD failure:\n\n{error_log}"
+    api_key = os.getenv("GEMINI_KEY")
+    if not api_key:
+        raise AppError("GEMINI_KEY is not configured", status_code=500, expose=False)
 
-    response = client.models.generate_content(
-        model=model,
-        contents=prompt,
-        config=genai.types.GenerateContentConfig(
-            system_instruction=AGENT_SYSTEM_PROMPT,
-            tools=[search_past_incidents, read_repo_file, get_recent_commits],
-            temperature=0.2,
-        ),
-    )
-    return {"analysis": response.text}
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+
+    repo_info = f"GitHub Repo: {owner}/{repo}\n" if owner and repo else ""
+    contents: list[dict] = [
+        {"role": "user", "parts": [{"text": f"{repo_info}Investigate this CI/CD failure:\n\n{error_log}"}]}
+    ]
+
+    for _ in range(max_steps):
+        res = requests.post(
+            url,
+            json={
+                "systemInstruction": {"parts": [{"text": AGENT_SYSTEM_PROMPT}]},
+                "contents": contents,
+                "tools": TOOL_DECLARATIONS,
+                "generationConfig": {"temperature": 0.2},
+            },
+            timeout=30,
+        )
+        if res.status_code != 200:
+            raise AppError(f"Gemini API error: {res.status_code} {res.text}", status_code=502, expose=False)
+
+        data = res.json()
+        model_content = data["candidates"][0]["content"]
+        parts = model_content.get("parts", [])
+        function_calls = [p["functionCall"] for p in parts if "functionCall" in p]
+
+        if not function_calls:
+            text_parts = [p["text"] for p in parts if "text" in p]
+            return {"analysis": "\n".join(text_parts)}
+
+        contents.append(model_content)
+        tool_responses = []
+        for fc in function_calls:
+            name = fc["name"]
+            args = fc.get("args", {})
+            fn = TOOL_MAP.get(name)
+            result = fn(**args) if fn else {"error": f"Unknown tool: {name}"}
+            tool_responses.append({
+                "functionResponse": {
+                    "name": name,
+                    "response": {"result": result},
+                }
+            })
+        contents.append({"role": "user", "parts": tool_responses})
+
+    raise AppError("Agent exceeded maximum reasoning steps", status_code=500, expose=True)
