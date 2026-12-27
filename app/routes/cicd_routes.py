@@ -1,7 +1,7 @@
 import fastapi
 
 from app.controller import cicd_controller
-from app.schema.cicd_schema import AnalyzeErrorRequest, IncidentItem
+from app.schema.cicd_schema import AgentAnalyzeRequest, AnalyzeErrorRequest, IncidentItem
 
 router = fastapi.APIRouter()
 
@@ -29,3 +29,8 @@ def analyze_raw_error(
     return cicd_controller.analyze_error(
         AnalyzeErrorRequest(error_log=error_log, top_k=top_k)
     )
+
+
+@router.post("/agent/analyze")
+def analyze_with_agent(req: AgentAnalyzeRequest):
+    return cicd_controller.analyze_with_agent(req)

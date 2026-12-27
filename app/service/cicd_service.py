@@ -1,7 +1,8 @@
+from app.rag.cicd_agent import run_autonomous_rca
 from app.rag.cicd_analyzer import analyze_incident, extract_error_summary
 from app.rag.generate_embedding import generate_embeddings
 from app.rag.vector_store import add_documents, get_all_documents, retrieve_query_embedding
-from app.schema.cicd_schema import AnalyzeErrorRequest, IncidentItem
+from app.schema.cicd_schema import AgentAnalyzeRequest, AnalyzeErrorRequest, IncidentItem
 
 CICD_COLLECTION = "cicd_logs"
 
@@ -88,3 +89,11 @@ def analyze_error(req: AnalyzeErrorRequest) -> dict:
         ],
         "analysis": analysis,
     }
+
+
+def analyze_with_agent(req: AgentAnalyzeRequest) -> dict:
+    return run_autonomous_rca(
+        error_log=req.error_log,
+        owner=req.owner,
+        repo=req.repo,
+    )
