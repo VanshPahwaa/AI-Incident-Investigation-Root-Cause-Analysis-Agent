@@ -23,7 +23,7 @@ Investigate the error step by step:
 
 
 def search_past_incidents(query: str, top_k: int = 3) -> list[dict]:
-    """Search ChromaDB for historical CI/CD incidents matching the query."""
+    """Search pgvector (PostgreSQL) for historical CI/CD incidents matching the query."""
     query_vector = generate_embeddings([query], task_type="RETRIEVAL_QUERY")[0]
     results = retrieve_query_embedding(
         collection_name=CICD_COLLECTION,
@@ -46,7 +46,7 @@ TOOL_DECLARATIONS = [
         "functionDeclarations": [
             {
                 "name": "search_past_incidents",
-                "description": "Search ChromaDB for historical CI/CD incidents matching the query.",
+                "description": "Search pgvector for historical CI/CD incidents matching the query.",
                 "parameters": {
                     "type": "OBJECT",
                     "properties": {

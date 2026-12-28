@@ -12,9 +12,6 @@ __pycache__/
 *.py[cod]
 *$py.class
 
-# Vector DB
-chroma_db/
-
 # IDE
 .vscode/
 .idea/

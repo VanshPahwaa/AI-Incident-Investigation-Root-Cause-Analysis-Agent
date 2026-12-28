@@ -63,7 +63,7 @@ def analyze_error(req: AnalyzeErrorRequest) -> dict:
     # 1. Extract relevant info from raw error log using AI
     extracted_info = extract_error_summary(req.error_log)
 
-    # 2. Embed extracted info and run semantic search in ChromaDB
+    # 2. Embed extracted info and run semantic search in pgvector
     query_vector = generate_embeddings([extracted_info], task_type="RETRIEVAL_QUERY")[0]
     search_results = retrieve_query_embedding(
         collection_name=CICD_COLLECTION,

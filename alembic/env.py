@@ -3,7 +3,7 @@ import os
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 from app.database import Base
-from app.model import user_model
+from app.model import user_model, vector_model
 
 from alembic import context
 
